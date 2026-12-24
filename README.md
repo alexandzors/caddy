@@ -50,6 +50,20 @@ This image is built with the default [modules](https://caddyserver.com/docs/modu
 - [github.com/mholt/caddy-l4](https://github.com/mholt/caddy-l4) *only avaliable on the -l4 tags currently.
 - [github.com/hslatman/caddy-crowdsec-bouncer](https://github.com/hslatman/caddy-crowdsec-bouncer) *only avaliable on the -l4 tags currently.
 
+## Building
+
+Plugins are listed in `plugins.txt` (every build) and `plugins-l4.txt` (added to the `-l4` builds). Those two files are the only place to add or remove one.
+
+A daily workflow checks for a new stable Caddy release, builds the binaries, tests the amd64 and arm64 images, then publishes the images and a GitHub release. Pull requests run the same build and tests without publishing. To rebuild after a plugin change, run the Caddy workflow manually from `main`.
+
+To build locally you need Go and [xcaddy](https://github.com/caddyserver/xcaddy):
+
+```shell
+CADDY_VERSION=2.11.9 GOOS=linux GOARCH=amd64 ./build.sh
+docker build --platform linux/amd64 --build-arg VERSION=2.11.9 --build-arg BINARY=caddy-l4 -t caddy:local-l4 .
+./test-image.sh caddy:local-l4 2.11.9 plugins.txt plugins-l4.txt
+```
+
 ## Deploying with Docker Compose
 
 *This example includes an external docker network for other containers to attach to. This makes it, so you can deploy this, attach other containers to the network, and then call said containers via their dns name rather then container ip. To create the network: `docker network create caddy-dockerinternal-net` then in each service you want exposed by caddy, add both `networks:` blocks to their compose files. Caddy will use both the bridge network using ports 80/443 and talk to other containers over the `caddy-dockerinternal-net` network.*

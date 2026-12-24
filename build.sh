@@ -1,28 +1,36 @@
-#!/bin/bash
-mkdir -p amd64
-mkdir -p arm64
-mkdir -p darwin
-cd amd64
-echo #################
-echo BUILD AMD64/WIN64
-echo #################
-xcaddy build --with github.com/WeidiDeng/caddy-cloudflare-ip --with github.com/caddy-dns/cloudflare --with github.com/caddyserver/ntlm-transport --with github.com/caddyserver/replace-response --with github.com/greenpau/caddy-security --with github.com/caddyserver/transform-encoder --with github.com/caddyserver/nginx-adapter --with github.com/mholt/caddy-ratelimit
-xcaddy build --output ./caddy-l4 --with github.com/WeidiDeng/caddy-cloudflare-ip --with github.com/caddy-dns/cloudflare --with github.com/caddyserver/ntlm-transport --with github.com/caddyserver/replace-response --with github.com/greenpau/caddy-security --with github.com/caddyserver/transform-encoder --with github.com/caddyserver/nginx-adapter --with github.com/mholt/caddy-ratelimit --with github.com/mholt/caddy-l4 --with github.com/hslatman/caddy-crowdsec-bouncer/http@main	--with github.com/hslatman/caddy-crowdsec-bouncer/appsec@main	--with github.com/hslatman/caddy-crowdsec-bouncer/layer4@main
-xcaddy build --output ./caddy.exe --with github.com/WeidiDeng/caddy-cloudflare-ip --with github.com/caddy-dns/cloudflare --with github.com/caddyserver/ntlm-transport --with github.com/caddyserver/replace-response --with github.com/greenpau/caddy-security --with github.com/caddyserver/transform-encoder --with github.com/caddyserver/nginx-adapter --with github.com/mholt/caddy-ratelimit
-xcaddy build --output ./caddy.exe --with github.com/WeidiDeng/caddy-cloudflare-ip --with github.com/caddy-dns/cloudflare --with github.com/caddyserver/ntlm-transport --with github.com/caddyserver/replace-response --with github.com/greenpau/caddy-security --with github.com/caddyserver/transform-encoder --with github.com/caddyserver/nginx-adapter --with github.com/mholt/caddy-ratelimit --with github.com/mholt/caddy-l4 --with github.com/hslatman/caddy-crowdsec-bouncer/http@main	--with github.com/hslatman/caddy-crowdsec-bouncer/appsec@main	--with github.com/hslatman/caddy-crowdsec-bouncer/layer4@main
-cd ../arm64
-echo #################
-echo BUILD ARM64
-echo #################
-export GOOS=linux
-export GOARCH=arm64
-xcaddy build --output ./caddy_arm64 --with github.com/WeidiDeng/caddy-cloudflare-ip --with github.com/caddy-dns/cloudflare --with github.com/caddyserver/ntlm-transport --with github.com/caddyserver/replace-response --with github.com/greenpau/caddy-security --with github.com/caddyserver/transform-encoder --with github.com/caddyserver/nginx-adapter --with github.com/mholt/caddy-ratelimit
-xcaddy build --output ./caddy_arm64-l4 --with github.com/WeidiDeng/caddy-cloudflare-ip --with github.com/caddy-dns/cloudflare --with github.com/caddyserver/ntlm-transport --with github.com/caddyserver/replace-response --with github.com/greenpau/caddy-security --with github.com/caddyserver/transform-encoder --with github.com/caddyserver/nginx-adapter --with github.com/mholt/caddy-ratelimit --with github.com/mholt/caddy-l4 --with github.com/hslatman/caddy-crowdsec-bouncer/http@main	--with github.com/hslatman/caddy-crowdsec-bouncer/appsec@main	--with github.com/hslatman/caddy-crowdsec-bouncer/layer4@main
-cd ../darwin
-echo #################
-echo BUILD DARWIN
-echo #################
-export GOOS=darwin
-export GOARCH=arm64
-xcaddy build --output ./caddy_darwin --with github.com/WeidiDeng/caddy-cloudflare-ip --with github.com/caddy-dns/cloudflare --with github.com/caddyserver/ntlm-transport --with github.com/caddyserver/replace-response --with github.com/greenpau/caddy-security --with github.com/caddyserver/transform-encoder --with github.com/caddyserver/nginx-adapter --with github.com/mholt/caddy-ratelimit
-xcaddy build --output ./caddy_darwin-l4 --with github.com/WeidiDeng/caddy-cloudflare-ip --with github.com/caddy-dns/cloudflare --with github.com/caddyserver/ntlm-transport --with github.com/caddyserver/replace-response --with github.com/greenpau/caddy-security --with github.com/caddyserver/transform-encoder --with github.com/caddyserver/nginx-adapter --with github.com/mholt/caddy-ratelimit --with github.com/mholt/caddy-l4 --with github.com/hslatman/caddy-crowdsec-bouncer/http@main	--with github.com/hslatman/caddy-crowdsec-bouncer/appsec@main	--with github.com/hslatman/caddy-crowdsec-bouncer/layer4@main
+#!/usr/bin/env bash
+# Builds the standard and -l4 Caddy binaries with xcaddy. Used by CI and locally.
+#
+#   ./build.sh                                      # latest Caddy, this machine
+#   CADDY_VERSION=2.11.9 GOOS=linux GOARCH=arm64 ./build.sh
+#
+# Output: dist/<os>_<arch>/caddy[-l4][.exe]
+set -euo pipefail
+cd "$(dirname "$0")"
+
+GOOS="${GOOS:-$(go env GOOS)}"
+GOARCH="${GOARCH:-$(go env GOARCH)}"
+export GOOS GOARCH
+
+version="${CADDY_VERSION:-latest}"
+[[ "$version" == latest ]] || version="v${version#v}"
+
+ext=""
+[[ "$GOOS" != windows ]] || ext=".exe"
+
+build() {
+  local output="$PWD/dist/${GOOS}_${GOARCH}/$1${ext}"
+  shift
+
+  local args=() plugin
+  while read -r plugin; do
+    args+=(--with "$plugin")
+  done < <(sed -e 's/#.*//' -e 's/[[:space:]]//g' -e '/^$/d' "$@")
+
+  mkdir -p "$(dirname "$output")"
+  echo "==> ${output#"$PWD"/} (caddy $version)"
+  xcaddy build "$version" --output "$output" "${args[@]}"
+}
+
+build caddy plugins.txt
+build caddy-l4 plugins.txt plugins-l4.txt
