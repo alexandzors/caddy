@@ -1,0 +1,10 @@
+# Plugins in every build, one Go package per line (optionally @version).
+# Read by build.sh and test-image.sh. Blank lines and # comments are ignored.
+github.com/WeidiDeng/caddy-cloudflare-ip
+github.com/caddy-dns/cloudflare
+github.com/caddyserver/ntlm-transport
+github.com/caddyserver/replace-response
+github.com/greenpau/caddy-security
+github.com/caddyserver/transform-encoder
+github.com/caddyserver/nginx-adapter
+github.com/mholt/caddy-ratelimit

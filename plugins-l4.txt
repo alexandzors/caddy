@@ -1,0 +1,5 @@
+# Plugins added to the -l4 builds, on top of plugins.txt.
+github.com/mholt/caddy-l4
+github.com/hslatman/caddy-crowdsec-bouncer/http@main
+github.com/hslatman/caddy-crowdsec-bouncer/appsec@main
+github.com/hslatman/caddy-crowdsec-bouncer/layer4@main
