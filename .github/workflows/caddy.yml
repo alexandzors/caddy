@@ -42,6 +42,8 @@ jobs:
       latest: ${{ steps.plan.outputs.latest }}
       build: ${{ steps.plan.outputs.build }}
       publish: ${{ steps.plan.outputs.publish }}
+      base_digest: ${{ steps.plan.outputs.base_digest }}
+      created: ${{ steps.plan.outputs.created }}
     steps:
       - name: Decide what to build
         id: plan
@@ -64,6 +66,10 @@ jobs:
           latest=false
           [[ "$version" != "$newest" ]] || latest=true
 
+          # Pin the base so the images tested are the images published.
+          base_digest="$(docker buildx imagetools inspect "docker.io/library/caddy:$version-alpine" \
+            --format '{{.Manifest.Digest}}' || true)"
+
           build=true
           publish=false
           case "$EVENT" in
@@ -79,18 +85,25 @@ jobs:
               if grep -qxF "v$version" <<<"$released"; then
                 echo "::notice::Caddy $version is already released"
                 build=false
-              elif ! docker manifest inspect "caddy:$version-alpine" >/dev/null 2>&1; then
+              elif [[ -z "$base_digest" ]]; then
                 echo "::notice::caddy:$version-alpine is not available yet, will retry on the next run"
                 build=false
               fi
               ;;
           esac
 
+          if [[ "$build" == true && -z "$base_digest" ]]; then
+            echo "::error::Could not resolve caddy:$version-alpine"
+            exit 1
+          fi
+
           {
             echo "version=$version"
             echo "latest=$latest"
             echo "build=$build"
             echo "publish=$publish"
+            echo "base_digest=$base_digest"
+            echo "created=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           } | tee -a "$GITHUB_OUTPUT"
 
   build:
@@ -158,9 +171,14 @@ jobs:
       - name: Build and test images
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
+          BASE_DIGEST: ${{ needs.prepare.outputs.base_digest }}
+          CREATED: ${{ needs.prepare.outputs.created }}
+          REVISION: ${{ github.sha }}
         run: |
-          docker build --build-arg VERSION="$VERSION" --build-arg BINARY=caddy -t caddy:test .
-          docker build --build-arg VERSION="$VERSION" --build-arg BINARY=caddy-l4 -t caddy:test-l4 .
+          # Without a value, --build-arg reads the variable from the environment.
+          args=(--build-arg VERSION --build-arg BASE_DIGEST --build-arg CREATED --build-arg REVISION)
+          docker build "${args[@]}" --build-arg BINARY=caddy -t caddy:test .
+          docker build "${args[@]}" --build-arg BINARY=caddy-l4 -t caddy:test-l4 .
           ./test-image.sh caddy:test "$VERSION" plugins.txt
           ./test-image.sh caddy:test-l4 "$VERSION" plugins.txt plugins-l4.txt
 
@@ -202,9 +220,9 @@ jobs:
           build-args: |
             VERSION=${{ env.VERSION }}
             BINARY=caddy
-          labels: |
-            org.opencontainers.image.version=${{ env.VERSION }}
-            org.opencontainers.image.revision=${{ github.sha }}
+            BASE_DIGEST=${{ needs.prepare.outputs.base_digest }}
+            CREATED=${{ needs.prepare.outputs.created }}
+            REVISION=${{ github.sha }}
           tags: |
             ${{ env.IMAGE }}:${{ env.VERSION }}
             ${{ needs.prepare.outputs.latest == 'true' && format('{0}:latest', env.IMAGE) || '' }}
@@ -219,9 +237,9 @@ jobs:
           build-args: |
             VERSION=${{ env.VERSION }}
             BINARY=caddy-l4
-          labels: |
-            org.opencontainers.image.version=${{ env.VERSION }}
-            org.opencontainers.image.revision=${{ github.sha }}
+            BASE_DIGEST=${{ needs.prepare.outputs.base_digest }}
+            CREATED=${{ needs.prepare.outputs.created }}
+            REVISION=${{ github.sha }}
           tags: |
             ${{ env.IMAGE }}:${{ env.VERSION }}-l4
             ${{ needs.prepare.outputs.latest == 'true' && format('{0}:latest-l4', env.IMAGE) || '' }}

@@ -23,6 +23,17 @@ case "$arch/$apk_arch" in
   *) fail "image is $arch but its Alpine base is $apk_arch" ;;
 esac
 
+label() { docker image inspect --format "{{index .Config.Labels \"org.opencontainers.image.$1\"}}" "$image"; }
+
+[[ "$(label version)" == "${version#v}" ]] || fail "version label is '$(label version)'"
+[[ "$(label vendor)" == alexandzors ]] || fail "vendor label is '$(label vendor)'"
+required=(authors url documentation source licenses title description base.name)
+# Only CI passes the build metadata.
+[[ -z "${CI:-}" ]] || required+=(created revision base.digest)
+for key in "${required[@]}"; do
+  [[ -n "$(label "$key")" ]] || fail "missing label $key"
+done
+
 modules="$(run caddy build-info | awk '$1 == "dep" { print $2 }')"
 while read -r plugin; do
   path="${plugin%@*}"
